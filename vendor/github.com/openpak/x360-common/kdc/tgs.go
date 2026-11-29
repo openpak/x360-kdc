@@ -129,8 +129,14 @@ func (h *Handler) handleTGS(data []byte) ([]byte, *Result, error) {
 	} else if an, err := principal(acn); err != nil || len(an) != 1 || !contains(id.Names(), an[0]) {
 		return nil, res, errors.New("TGS: authenticator identity")
 	}
-	if _, ok := auth[6]; ok {
-		return nil, res, errors.New("TGS: authenticator subkey path not implemented")
+	replyKey := session
+	if sk, ok := auth[6]; ok {
+		subkey, err := keyValue(sk)
+		if err != nil {
+			return nil, res, fmt.Errorf("TGS: authenticator subkey: %w", err)
+		}
+		replyKey = subkey
+		res.Attrs = append(res.Attrs, "subkey", true)
 	}
 	ctime, err := timeField(auth, 5)
 	if err != nil {
@@ -194,7 +200,9 @@ func (h *Handler) handleTGS(data []byte) ([]byte, *Result, error) {
 		"d6", hex.EncodeToString(d6))
 
 	// Reply: D7 under D(session, nonce) usage 1202, a fresh sg/S0 ticket and
-	// EncTGSRepPart under the TGT session key, usage 8.
+	// EncTGSRepPart under the authenticator subkey when present, else the TGT
+	// session key, RC4-HMAC usage 8 (RFC 4757 section 3 maps both RFC 4120
+	// usages 8 and 9 to T=8).
 	sessionOut := rc4hmac.NewKey()
 	d7 := encPadata(PaD7, encEncryptedData(rc4hmac.Encrypt(derived, rc4hmac.UsageD7, d7Record(h.SGAddress, binary.LittleEndian.Uint32(d6[0x0e:])))))
 	var ad []byte
@@ -203,7 +211,7 @@ func (h *Handler) handleTGS(data []byte) ([]byte, *Result, error) {
 	}
 	ticket := h.ticket(r.realm, names, r.sname, sessionOut, now, ad)
 	part := encKDCRepPart(26, sessionOut, r.nonce, r.realm, r.sname, now)
-	rep := encKDCRep(13, msgTGSRep, d7, r.realm, names, ticket, rc4hmac.Encrypt(session, rc4hmac.UsageReply, part))
+	rep := encKDCRep(13, msgTGSRep, d7, r.realm, names, ticket, rc4hmac.Encrypt(replyKey, rc4hmac.UsageReply, part))
 	return rep, res, nil
 }
 

@@ -1,5 +1,12 @@
 # Changelog: x360-kdc
 
+## v0.13.0 (2026-11-29)
+
+- TGS-REQ authenticator subkey support (card #112, x360-common v0.10.0): when `Authenticator[6]` carries an RC4-HMAC
+  (etype 23, 16-byte) subkey, `EncTGSRepPart` is encrypted under that subkey with RC4-HMAC usage `T=8` per RFC 4120 /
+  RFC 4757 (padata 0xCE/0xD6/0xD7 stay under `D(TGT session key, nonce)`). Malformed or non-RC4 subkeys are rejected.
+  Protocol docs updated to reflect both subkey support and user-TGS authentication (`user.go`).
+
 ## v0.12.0 (2026-11-09)
 
 - Live privileges (card #163, x360-common v0.9.0): the TGS reply's D7 record now grants every signed-in user the unrestricted

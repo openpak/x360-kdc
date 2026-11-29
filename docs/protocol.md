@@ -44,13 +44,17 @@ certificate must still verify against the CA. Padata set exactly {0xD8 (20 bytes
 **XETGS** (TGS-REQ, sname `sg/S0`, no body cname): padata set exactly {1 AP-REQ, 0xCE, 0xD6}. The AP-REQ
 ticket must be a TGT this server issued (decrypts under the ticket key, realm `XBOX.COM`, within its
 validity, principal is a stored verified account). The authenticator (usage 7 under the TGT session key) must
-name the same principal, be within 5 minutes, carry no subkey, and hold an MD5 (type 7) of the exact DER
-request body. 0xCE and 0xD6 (usage 1201, plaintext exactly 126 bytes, version 6) use `D(session, nonce)`;
-the four user ids in D6 must be zero (user sign-in is not implemented and is refused, never silently granted).
+name the same principal, be within 5 minutes, and hold an MD5 (type 7) of the exact DER request body. If the
+authenticator carries a `[6] subkey` (stock 17559 XAM `FUN_81949458` never emits one), it must be a 16-byte
+RC4-HMAC (etype 23) key and is used to encrypt `EncTGSRepPart` under RFC 4757 usage `T=8` (which maps both
+RFC 4120 usages 8 and 9 to 8); otherwise `EncTGSRepPart` uses the TGT session key. 0xCE and 0xD6 (usage 1201,
+plaintext exactly 126 bytes, version 6) always use `D(session, nonce)`; non-zero user ids in D6 must have been
+authorised by a prior user AS exchange (`user.go`) along the TGT's chain.
 Reply: TGS-REP with padata 0xD7 = EncryptedData of the 184-byte service record under `D(session, nonce)`
-usage 1202 (cipher exactly 208 bytes): status 0, the SG IPv4 at 0x24, services **1, 20 and 25** available in the
-two-bit status map at 0x5C (all others omitted), cookie 1 at 0xB0; plus a fresh `sg/S0` ticket and the enc-part
-under the TGT session key usage 8.
+usage 1202 (cipher exactly 208 bytes): status 0, the SG IPv4 at 0x24, configured services available in the
+two-bit status map at 0x5C (all others omitted), cookie 1 at 0xB0; plus a fresh `sg/S0` ticket and the
+enc-part under the authenticator subkey (if present) or TGT session key, usage 8. Note: `oracle/xetgs.py`
+is kept untouched as the archived initial Python reference (`oracle/README.md`).
 
 Any check that fails means **no reply**; the firmware times out and retries, as it did against the oracle.
 There is no unsigned, unknown-identity or source-address fallback. Rejections are logged at info level with
