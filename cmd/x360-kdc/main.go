@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -18,6 +20,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "enrol-console" {
+		if len(os.Args) != 6 {
+			fmt.Fprintln(os.Stderr, "usage: x360-kdc enrol-console <CA key> <request> <output cert> <independently approved certificate SHA256>")
+			os.Exit(2)
+		}
+		os.Exit(enrolConsole(os.Args[2], os.Args[3], os.Args[4], os.Args[5]))
+	}
 	cfg, err := config.Load(os.Getenv)
 	level := slog.LevelInfo
 	if err == nil && cfg.Debug {
@@ -113,4 +122,38 @@ func main() {
 		log.Error("serve", "err", err)
 		os.Exit(1)
 	}
+}
+
+// enrolConsole issues an OpenPak certificate for a console's enrol request:
+// x360-kdc enrol-console <CA key> <request> <out cert> <approved certificate SHA256>.
+// Run by the operator on the box that holds the CA key; nothing is installed.
+func enrolConsole(caPath, reqPath, outPath, approvedHex string) int {
+	approved, err := hex.DecodeString(approvedHex)
+	if err != nil || len(approved) != 32 {
+		fmt.Fprintln(os.Stderr, "approved certificate SHA256 must be 64 hexadecimal digits")
+		return 2
+	}
+	var approvedDigest [32]byte
+	copy(approvedDigest[:], approved)
+	ca, err := kdc.LoadPrivateKey(caPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "console CA:", err)
+		return 2
+	}
+	req, err := os.ReadFile(reqPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	e, err := kdc.Enrol(ca, req, approvedDigest)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "enrol:", err)
+		return 1
+	}
+	if err := os.WriteFile(outPath, e.Cert, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("console XE.%s modulus=%s signature=%s -> %s\n", e.Digits, e.ModulusOrder, e.SigOrder, outPath)
+	return 0
 }

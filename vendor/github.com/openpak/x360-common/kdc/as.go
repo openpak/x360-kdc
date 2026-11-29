@@ -116,8 +116,8 @@ func verifyMACS(priv *rsa.PrivateKey, ca *rsa.PublicKey, r *kdcReq, cname []stri
 	}
 	sk := sha1.Sum(secret)
 	digest := sha1.Sum(append(append([]byte{}, db[dbTimeOff:dbSigOff]...), sk[:]...))
-	if err := rsa.VerifyPKCS1v15(pub, 0, digestInfoSHA1(digest[:]), db[dbSigOff:dbCertOff]); err != nil {
-		return nil, errors.New("console signature")
+	if _, err := verifyConsoleSig(pub, digest[:], db[dbSigOff:dbCertOff]); err != nil {
+		return nil, err
 	}
 	if want := []string{"XE." + ConsoleDigits(cert)}; !equalStrings(cname, want) {
 		return nil, errors.New("console id/cname mismatch")
